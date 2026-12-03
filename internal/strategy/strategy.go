@@ -37,4 +37,3 @@ func CleanJSONResponse(raw string) []byte {
 
 	return []byte(strings.TrimSpace(trimmed))
 }
-

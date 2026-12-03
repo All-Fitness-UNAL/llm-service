@@ -37,11 +37,11 @@ var (
 type UserProfile struct {
 	UserID               string  `json:"user_id"`
 	Age                  int     `json:"age"`
-	Height               float64 `json:"height"`
-	Weight               float64 `json:"weight"`
+	Height               float64 `json:"height"` // in cm
+	Weight               float64 `json:"weight"` // in kg
 	ExperienceLevel      string  `json:"experience_level"`
 	Goal                 string  `json:"goal"`
-	TimeAvailability     int     `json:"time_availability"` // in minutes
+	TimeAvailability     int     `json:"time_availability"` // in minutes per session
 	DietDescription      string  `json:"diet_description"`
 	ObjectiveDescription string  `json:"objective_description"`
 }
@@ -122,7 +122,7 @@ type WorkoutResponse struct {
 type RecipeResponse struct {
 	Title           string   `json:"title"`
 	Description     string   `json:"description"`
-	Ingredients     string   `json:"ingredients"` // Formatted string listing ingredients with quantities
+	Ingredients     string   `json:"ingredients"`      // Formatted string listing ingredients with quantities
 	PreparationTime int      `json:"preparation_time"` // minutes
 	Calories        int      `json:"calories"`
 	Protein         float64  `json:"protein"` // grams

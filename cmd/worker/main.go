@@ -100,4 +100,3 @@ func setupLogger(cfg *config.Config) {
 
 	slog.SetDefault(slog.New(handler))
 }
-

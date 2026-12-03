@@ -251,4 +251,3 @@ func (p *WorkerPool) persistResult(ctx context.Context, result *domain.TaskResul
 		slog.Error("failed to persist result to redis", "request_id", result.RequestID, "error", err)
 	}
 }
-

@@ -76,4 +76,3 @@ func (s *ExerciseStrategy) SchemaDefinition() string {
   ]
 }`
 }
-

@@ -7,7 +7,7 @@ import (
 
 // MockClient simulates OpenRouter responses for local development and testing.
 type MockClient struct {
-	ShouldFailPrimary  bool
+	ShouldFailPrimary   bool
 	SimulateInvalidJSON bool
 	InvalidJSONCount    int
 }

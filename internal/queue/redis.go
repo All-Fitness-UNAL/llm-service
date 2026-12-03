@@ -117,4 +117,3 @@ func (q *RedisQueue) GetResult(ctx context.Context, requestID string) (*domain.T
 	}
 	return &res, nil
 }
-

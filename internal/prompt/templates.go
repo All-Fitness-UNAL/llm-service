@@ -90,4 +90,3 @@ func (tm *TemplateManager) Render(templateName string, task *domain.TaskPayload)
 
 	return systemPrompt, userPrompt, nil
 }
-

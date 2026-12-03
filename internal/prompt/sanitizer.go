@@ -150,4 +150,3 @@ func (s *Sanitizer) normalizeText(text string) string {
 	spaceRegex := regexp.MustCompile(`[ \t]+`)
 	return spaceRegex.ReplaceAllString(cleaned, " ")
 }
-

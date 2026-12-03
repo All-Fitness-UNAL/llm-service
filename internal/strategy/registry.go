@@ -45,4 +45,3 @@ func (r *Registry) Get(rt domain.RequestType) (Strategy, error) {
 	}
 	return s, nil
 }
-

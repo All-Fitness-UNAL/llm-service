@@ -57,10 +57,10 @@ type APIError struct {
 
 // ChatCompletionResponse is the OpenRouter API response structure.
 type ChatCompletionResponse struct {
-	ID      string     `json:"id"`
-	Model   string     `json:"model"`
-	Choices []Choice   `json:"choices"`
-	Error   *APIError  `json:"error,omitempty"`
+	ID      string    `json:"id"`
+	Model   string    `json:"model"`
+	Choices []Choice  `json:"choices"`
+	Error   *APIError `json:"error,omitempty"`
 }
 
 // Client defines the interface for interacting with OpenRouter LLM completions.
@@ -286,4 +286,3 @@ func (c *OpenRouterClient) sleepWithJitter(ctx context.Context, attempt int, ove
 	case <-time.After(total):
 	}
 }
-
