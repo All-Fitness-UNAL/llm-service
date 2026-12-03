@@ -87,6 +87,15 @@ The service consumes generation tasks asynchronously from a **Redis Queue**, exe
   - `GENERATE_WORKOUT`: Generates tailored training programs matching user biometrics, goals, and equipment.
   - `GENERATE_RECIPE`: Generates macronutrient-accurate culinary recipes with ingredients and instructions.
   - `GENERATE_EXERCISE`: Generates targeted biomechanical exercise instructions and safety cues.
+- Strategies whose validation depends on the task (days per week, meal slots, the item being replaced) additionally implement the optional `TaskAwareStrategy` interface:
+  ```go
+  type TaskAwareStrategy interface {
+      Strategy
+      ValidateAndParseForTask(task *domain.TaskPayload, raw []byte) (interface{}, error)
+      SchemaDefinitionForTask(task *domain.TaskPayload) string
+  }
+  ```
+  The worker calls `strategy.ValidateForTask` / `strategy.SchemaForTask`, which fall back to `ValidateAndParse` / `SchemaDefinition` for the legacy strategies.
 
 ### 3. Prompt Engineering & Sanitization Layer
 - **Prompt Injection Defense:** Fast regex and token-scanning guardrails against:

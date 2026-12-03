@@ -174,7 +174,7 @@ func (p *WorkerPool) processTask(ctx context.Context, task *domain.TaskPayload) 
 	}
 
 	// 6. Strict Data Validation (Schema Enforcement) with Automatic Repair Retries
-	parsedData, valErr := strat.ValidateAndParse([]byte(rawOutput))
+	parsedData, valErr := strategy.ValidateForTask(strat, task, []byte(rawOutput))
 	repairCount := 0
 
 	for valErr != nil && repairCount < p.cfg.MaxRepairRetries {
@@ -191,7 +191,7 @@ func (p *WorkerPool) processTask(ctx context.Context, task *domain.TaskPayload) 
 			modelUsed,
 			rawOutput,
 			valErr,
-			strat.SchemaDefinition(),
+			strategy.SchemaForTask(strat, task),
 		)
 		if repErr != nil {
 			slog.Error("repair request failed", "request_id", task.RequestID, "repair_attempt", repairCount, "error", repErr)
@@ -200,7 +200,7 @@ func (p *WorkerPool) processTask(ctx context.Context, task *domain.TaskPayload) 
 
 		result.ModelUsed = repModel
 		rawOutput = repairedOutput
-		parsedData, valErr = strat.ValidateAndParse([]byte(rawOutput))
+		parsedData, valErr = strategy.ValidateForTask(strat, task, []byte(rawOutput))
 	}
 
 	result.RepairAttempts = repairCount
