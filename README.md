@@ -411,7 +411,7 @@ Example `GENERATE_DIET_DAY` task:
 | Error Code | Trigger Condition |
 | :--- | :--- |
 | `PROMPT_INJECTION_DETECTED` | User input triggered jailbreak, instruction override, or delimiter rules. |
-| `INVALID_PAYLOAD` | Missing required fields (`request_id`, empty body, malformed JSON). |
+| `INVALID_PAYLOAD` | Missing required fields (`request_id`, empty body, malformed JSON) or malformed plan `parameters`. |
 | `UNSUPPORTED_REQUEST_TYPE` | Unknown or missing `request_type`. |
 | `LLM_API_ERROR` | All models (primary and fallback) failed after retries. |
 | `SCHEMA_VALIDATION_FAILED` | Output violated schema and failed all repair retries. |

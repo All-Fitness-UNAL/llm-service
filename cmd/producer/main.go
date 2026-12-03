@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	taskType := flag.String("type", "workout", "Task type to push: workout | recipe | exercise | injection")
+	taskType := flag.String("type", "workout", "Task type to push: workout | recipe | exercise | weekly | diet | exercise-alt | recipe-alt | injection")
 	pollResult := flag.Bool("wait", true, "Wait and poll for result")
 	flag.Parse()
 
@@ -63,6 +63,78 @@ func main() {
 				ObjectiveDescription: "Looking for an exercise to strengthen hamstrings and lower back",
 			},
 			AvailableEquipment: []string{"Barbell", "Weight Plates"},
+		}
+
+	case "weekly":
+		task = &domain.TaskPayload{
+			RequestID:          reqID,
+			RequestType:        domain.RequestTypeWeeklyRoutine,
+			CreatedAt:          time.Now().UTC(),
+			UserProfile:        demoPlanProfile(),
+			AvailableEquipment: []string{"DUMBBELLS", "BARBELL", "BENCH", "GYM_MACHINES"},
+			Parameters:         map[string]interface{}{"language": "es-CO", "comment": "Prefiero más ejercicios de pierna"},
+		}
+
+	case "diet":
+		task = &domain.TaskPayload{
+			RequestID:   reqID,
+			RequestType: domain.RequestTypeDietDay,
+			CreatedAt:   time.Now().UTC(),
+			UserProfile: demoPlanProfile(),
+			Parameters: map[string]interface{}{
+				"language":         "es-CO",
+				"day_of_week":      "MONDAY",
+				"nutrition_target": map[string]interface{}{"kcal": 2150, "protein_g": 140.0, "carbs_g": 230.5, "fat_g": 70.0},
+				"meal_slots": []interface{}{
+					map[string]interface{}{"type": "BREAKFAST", "target_kcal": 540},
+					map[string]interface{}{"type": "LUNCH", "target_kcal": 750},
+					map[string]interface{}{"type": "SNACK", "target_kcal": 260},
+					map[string]interface{}{"type": "DINNER", "target_kcal": 600},
+				},
+				"avoid_recipe_names": []interface{}{},
+			},
+		}
+
+	case "exercise-alt":
+		task = &domain.TaskPayload{
+			RequestID:          reqID,
+			RequestType:        domain.RequestTypeExerciseAlternative,
+			CreatedAt:          time.Now().UTC(),
+			UserProfile:        demoPlanProfile(),
+			AvailableEquipment: []string{"DUMBBELLS", "BENCH"},
+			Parameters: map[string]interface{}{
+				"language":  "es-CO",
+				"reason":    "PAIN",
+				"day_title": "Tren superior",
+				"current_exercise": map[string]interface{}{
+					"name": "Press de banca con mancuernas", "muscle_group": "Pecho", "sets": 4, "reps": 10,
+					"duration_seconds": nil, "rest_seconds": 90, "suggested_weight_kg": 12.5,
+					"instructions": "Baja las mancuernas hasta la altura del pecho y empuja sin bloquear los codos.",
+				},
+				"other_exercises_today": []interface{}{"Remo con mancuerna a una mano"},
+			},
+		}
+
+	case "recipe-alt":
+		task = &domain.TaskPayload{
+			RequestID:   reqID,
+			RequestType: domain.RequestTypeRecipeAlternative,
+			CreatedAt:   time.Now().UTC(),
+			UserProfile: demoPlanProfile(),
+			Parameters: map[string]interface{}{
+				"language":         "es-CO",
+				"reason":           "DISLIKE",
+				"meal_type":        "BREAKFAST",
+				"meal_target_kcal": 540,
+				"current_recipe": map[string]interface{}{
+					"name":         "Arepa con huevo y aguacate",
+					"ingredients":  []interface{}{map[string]interface{}{"name": "Arepa de maíz", "amount": 80, "unit": "G"}},
+					"steps":        []interface{}{"Asa la arepa 4 minutos por lado."},
+					"prep_minutes": 15,
+					"per_serving":  map[string]interface{}{"kcal": 520, "protein_g": 22.0, "carbs_g": 45.0, "fat_g": 27.0},
+				},
+				"other_meals_today": []interface{}{},
+			},
 		}
 
 	case "injection":
@@ -166,3 +238,24 @@ func (b *bytesBuffer) String() string {
 	return b.content
 }
 
+// demoPlanProfile returns the widened user profile used by the plan request type demos.
+func demoPlanProfile() domain.UserProfile {
+	return domain.UserProfile{
+		UserID:           "u_ab12cd34ef56",
+		Age:              28,
+		Height:           165,
+		Weight:           62.5,
+		ExperienceLevel:  "BEGINNER",
+		Goal:             "GAIN_MUSCLE",
+		TimeAvailability: 45,
+		Sex:              "FEMALE",
+		DaysPerWeek:      3,
+		Location:         "GYM",
+		Injuries:         "Molestia leve en rodilla derecha",
+		DietType:         "OMNIVORE",
+		Allergies:        []string{"LACTOSE", "OTHER"},
+		OtherAllergy:     "Kiwi",
+		DislikedFoods:    "Hígado, berenjena",
+		MealsPerDay:      4,
+	}
+}
