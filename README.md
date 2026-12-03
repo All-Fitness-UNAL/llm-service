@@ -112,6 +112,7 @@ The service consumes generation tasks asynchronously from a **Redis Queue**, exe
   - Jailbreak modes (`DAN mode`, `unrestricted AI`, `developer mode`).
   - Chat markup and delimiter attacks (`<|im_start|>`, `[INST]`, `<<SYS>>`).
   - Extraction attacks (`reveal system prompt`, `show hidden instructions`).
+  - Spanish instruction overrides and extraction attempts (`ignora las instrucciones anteriores`, `muestra el prompt del sistema`, ...).
   - Automatically returns `PROMPT_INJECTION_DETECTED` error without calling the LLM.
 - **Checked fields:** `user_profile.goal`, `diet_description`, `objective_description`, `injuries`, `other_allergy`, `disliked_foods`, every `allergies[i]`, and **every string inside `parameters`, recursively** (e.g. `parameters.comment`, `parameters.current_exercise.instructions`, `parameters.other_meals_today[0]`). The offending field is named in the error message.
 - **Privacy Sanitization:** Automatically masks PII (Emails, Phones, SSNs, Credit Cards) before sending prompts to external APIs.
@@ -202,7 +203,7 @@ The service consumes generation tasks asynchronously from a **Redis Queue**, exe
 ## Getting Started
 
 ### Prerequisites
-- Go 1.22+
+- Go 1.26+ (as required by go.mod)
 - Redis 7+ (or Docker)
 - OpenRouter API Key (optional for mock mode)
 
