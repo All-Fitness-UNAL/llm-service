@@ -214,4 +214,3 @@ func TestMockClient_RepairJSON(t *testing.T) {
 		t.Errorf("unexpected repaired content: %s", repaired)
 	}
 }
-

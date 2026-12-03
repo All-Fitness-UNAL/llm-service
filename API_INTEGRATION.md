@@ -52,7 +52,7 @@ Para solicitar una generación, el backend debe serializar en formato JSON un ob
 ```json
 {
   "request_id": "string (UUID v4 único por petición)",
-  "request_type": "GENERATE_WORKOUT | GENERATE_RECIPE | GENERATE_EXERCISE",
+  "request_type": "GENERATE_WORKOUT | GENERATE_RECIPE | GENERATE_EXERCISE | GENERATE_WEEKLY_ROUTINE | GENERATE_DIET_DAY | GENERATE_EXERCISE_ALTERNATIVE | GENERATE_RECIPE_ALTERNATIVE",
   "created_at": "string (ISO 8601 / RFC 3339, ej: 2026-11-02T10:00:00Z)",
   "user_profile": {
     "user_id": "string (ID del usuario en el backend)",
@@ -63,7 +63,16 @@ Para solicitar una generación, el backend debe serializar en formato JSON un ob
     "goal": "string (meta principal del usuario)",
     "time_availability": 45,
     "diet_description": "string (opcional: preferencias o restricciones dietéticas)",
-    "objective_description": "string (opcional: enfoque particular o detalles de la solicitud)"
+    "objective_description": "string (opcional: enfoque particular o detalles de la solicitud)",
+    "sex": "FEMALE | MALE (opcional)",
+    "days_per_week": 3,
+    "location": "GYM | HOME (opcional)",
+    "injuries": "string (opcional, texto libre)",
+    "diet_type": "OMNIVORE | VEGETARIAN | ... (opcional)",
+    "allergies": ["LACTOSE", "OTHER"],
+    "other_allergy": "string (opcional, texto libre)",
+    "disliked_foods": "string (opcional, texto libre)",
+    "meals_per_day": 4
   },
   "available_equipment": [
     "Dumbbells",
@@ -81,7 +90,7 @@ Para solicitar una generación, el backend debe serializar en formato JSON un ob
 | Campo | Tipo | Requerido | Descripción |
 | :--- | :--- | :---: | :--- |
 | `request_id` | `string` | **Sí** | Identificador único generado por el backend (se recomienda UUID v4). Se usa para correlacionar la respuesta. |
-| `request_type` | `string` | **Sí** | Tipo de tarea. Valores permitidos: `GENERATE_WORKOUT`, `GENERATE_RECIPE`, `GENERATE_EXERCISE`. |
+| `request_type` | `string` | **Sí** | Tipo de tarea. Valores permitidos: `GENERATE_WORKOUT`, `GENERATE_RECIPE`, `GENERATE_EXERCISE`, `GENERATE_WEEKLY_ROUTINE`, `GENERATE_DIET_DAY`, `GENERATE_EXERCISE_ALTERNATIVE`, `GENERATE_RECIPE_ALTERNATIVE`. |
 | `created_at` | `string` | No | Timestamp de emisión en formato ISO 8601 / RFC 3339. Si se omite, el worker asigna el tiempo actual UTC. |
 | `user_profile` | `object` | **Sí** | Atributos biométricos y objetivos del usuario. |
 | `user_profile.user_id` | `string` | No | Identificador del usuario para auditoría y trazabilidad. |
@@ -93,8 +102,19 @@ Para solicitar una generación, el backend debe serializar en formato JSON un ob
 | `user_profile.time_availability` | `int` | No | Tiempo disponible en minutos para la sesión (relevante para workouts). |
 | `user_profile.diet_description` | `string` | No | Preferencias alimenticias, alergias o intolerancias (relevante para recetas). |
 | `user_profile.objective_description` | `string` | No | Detalle en lenguaje natural de lo que el usuario desea lograr. |
+| `user_profile.sex` | `string` | No | Sexo del usuario (enum del contrato Android, ej: `FEMALE`). |
+| `user_profile.days_per_week` | `int` | No | Días de entrenamiento por semana (0-7; `0` = sin especificar). En `GENERATE_WEEKLY_ROUTINE` el número de días `TRAINING` debe ser exactamente este valor cuando es > 0. |
+| `user_profile.location` | `string` | No | Lugar de entrenamiento (ej: `GYM`, `HOME`). |
+| `user_profile.injuries` | `string` | No | Lesiones o limitaciones, texto libre del usuario (pasa por los guardrails). |
+| `user_profile.diet_type` | `string` | No | Tipo de dieta (ej: `OMNIVORE`, `VEGETARIAN`). |
+| `user_profile.allergies` | `array[string]` | No | Alergias en mayúsculas (ej: `LACTOSE`, `OTHER`). |
+| `user_profile.other_allergy` | `string` | No | Alergia adicional en texto libre cuando `allergies` contiene `OTHER` (pasa por los guardrails). |
+| `user_profile.disliked_foods` | `string` | No | Alimentos que el usuario no come, texto libre (pasa por los guardrails). |
+| `user_profile.meals_per_day` | `int` | No | Comidas por día preferidas. |
 | `available_equipment` | `array[string]` | No | Lista de equipamiento disponible. Si está vacío o nulo, el sistema asume peso corporal (`bodyweight`). |
-| `parameters` | `object` | No | Diccionario clave-valor para parámetros arbitrarios complementarios. |
+| `parameters` | `object` | No | Diccionario clave-valor para parámetros complementarios. Para los tipos de plan (secciones 3.4-3.7) tiene campos definidos y validados. **Todos los strings dentro de `parameters`, de forma recursiva, pasan por los guardrails** de inyección y PII. |
+
+> Todos los campos nuevos de `user_profile` son opcionales (se aceptan valores cero), por lo que las tareas antiguas siguen siendo válidas. Correspondencias con Android: `time_availability` = `sessionMinutes`, `experience_level` = `level`, `height` = `heightCm`, `weight` = último registro de peso en kg.
 
 ---
 
@@ -169,6 +189,148 @@ Genera las instrucciones biomecánicas, postura, ejecución técnica y consejos 
   ]
 }
 ```
+
+---
+
+### 3.4. `GENERATE_WEEKLY_ROUTINE` (Rutina Semanal)
+Genera una rutina de 7 días (lunes a domingo) con exactamente `days_per_week` días `TRAINING`, respetando `time_availability` por sesión, `available_equipment`, `location`, `experience_level`, `goal`, `injuries` y `comment`.
+
+`parameters`: `language` (siempre `"es-CO"`), `comment?` (string).
+
+```json
+{
+  "request_id": "6f1c2a9e-3b7d-4c1e-9f0a-1b2c3d4e5f60",
+  "request_type": "GENERATE_WEEKLY_ROUTINE",
+  "created_at": "2026-11-02T14:00:00Z",
+  "user_profile": {
+    "user_id": "u_ab12cd34ef56",
+    "age": 28,
+    "height": 165.0,
+    "weight": 62.5,
+    "experience_level": "BEGINNER",
+    "goal": "GAIN_MUSCLE",
+    "time_availability": 45,
+    "diet_description": "",
+    "objective_description": "",
+    "sex": "FEMALE",
+    "days_per_week": 3,
+    "location": "GYM",
+    "injuries": "Molestia leve en rodilla derecha",
+    "diet_type": "OMNIVORE",
+    "allergies": ["LACTOSE", "OTHER"],
+    "other_allergy": "Kiwi",
+    "disliked_foods": "Hígado, berenjena",
+    "meals_per_day": 4
+  },
+  "available_equipment": ["DUMBBELLS", "BARBELL", "BENCH", "GYM_MACHINES"],
+  "parameters": { "language": "es-CO", "comment": "Prefiero más ejercicios de pierna" }
+}
+```
+
+---
+
+### 3.5. `GENERATE_DIET_DAY` (Día de Dieta)
+Genera las comidas de un día, una por cada `meal_slot` y en el mismo orden, respetando `diet_type`, `allergies`, `other_allergy`, `disliked_foods`, el `target_kcal` de cada comida, la meta de macros del día, `avoid_recipe_names` y `comment`.
+
+`parameters`:
+
+| Campo | Tipo | Descripción |
+| :--- | :--- | :--- |
+| `language` | `string` | Siempre `"es-CO"`. |
+| `comment` | `string` | Opcional, texto libre del usuario. |
+| `day_of_week` | `string` | `MONDAY` … `SUNDAY`. |
+| `nutrition_target` | `object` | `{ "kcal": int, "protein_g": float, "carbs_g": float, "fat_g": float }` del día. |
+| `meal_slots` | `array` | Lista ordenada (≥ 1) de `{ "type": "BREAKFAST" \| "LUNCH" \| "DINNER" \| "SNACK", "target_kcal": int }`. |
+| `avoid_recipe_names` | `array[string]` | Platos a no repetir (puede estar vacía). |
+
+```json
+{
+  "request_id": "0c7a3f52-8d1e-4b6a-a2f4-5e9d8c7b6a10",
+  "request_type": "GENERATE_DIET_DAY",
+  "created_at": "2026-11-02T14:00:00Z",
+  "user_profile": { "user_id": "u_ab12cd34ef56", "age": 28, "height": 165.0, "weight": 62.5, "goal": "GAIN_MUSCLE",
+    "sex": "FEMALE", "diet_type": "OMNIVORE", "allergies": ["LACTOSE", "OTHER"], "other_allergy": "Kiwi",
+    "disliked_foods": "Hígado, berenjena", "meals_per_day": 4 },
+  "available_equipment": [],
+  "parameters": {
+    "language": "es-CO",
+    "day_of_week": "MONDAY",
+    "nutrition_target": { "kcal": 2150, "protein_g": 140.0, "carbs_g": 230.5, "fat_g": 70.0 },
+    "meal_slots": [
+      { "type": "BREAKFAST", "target_kcal": 540 },
+      { "type": "LUNCH", "target_kcal": 750 },
+      { "type": "SNACK", "target_kcal": 260 },
+      { "type": "DINNER", "target_kcal": 600 }
+    ],
+    "avoid_recipe_names": ["Ajiaco santafereño"]
+  }
+}
+```
+
+---
+
+### 3.6. `GENERATE_EXERCISE_ALTERNATIVE` (Alternativa de Ejercicio)
+Reemplaza un ejercicio de un día de la rutina. `reason=PAIN` → opción de menor impacto; `NO_EQUIPMENT` → sólo el equipamiento listado o peso corporal; `TOO_HARD`/`TOO_EASY` → regresión/progresión; `DISLIKE` → otro movimiento para el mismo grupo muscular.
+
+`parameters`: `language`, `comment?`, `reason` (`DISLIKE | NO_EQUIPMENT | PAIN | TOO_HARD | TOO_EASY`), `day_title` (string o `null`), `current_exercise` (objeto Ejercicio, ver 5.4; `name` obligatorio), `other_exercises_today` (lista de nombres).
+
+```json
+{
+  "request_id": "3d9b7e21-6c4a-4f8e-b1d2-7a6c5b4e3f20",
+  "request_type": "GENERATE_EXERCISE_ALTERNATIVE",
+  "created_at": "2026-11-02T14:00:00Z",
+  "user_profile": { "user_id": "u_ab12cd34ef56", "experience_level": "BEGINNER", "goal": "GAIN_MUSCLE",
+    "location": "GYM", "injuries": "Molestia leve en rodilla derecha" },
+  "available_equipment": ["DUMBBELLS", "BENCH"],
+  "parameters": {
+    "language": "es-CO",
+    "reason": "PAIN",
+    "day_title": "Tren superior",
+    "current_exercise": {
+      "name": "Press de banca con mancuernas", "muscle_group": "Pecho", "sets": 4, "reps": 10,
+      "duration_seconds": null, "rest_seconds": 90, "suggested_weight_kg": 12.5,
+      "instructions": "Baja las mancuernas hasta la altura del pecho y empuja sin bloquear los codos."
+    },
+    "other_exercises_today": ["Remo con mancuerna a una mano"]
+  }
+}
+```
+
+---
+
+### 3.7. `GENERATE_RECIPE_ALTERNATIVE` (Alternativa de Receta)
+Reemplaza una comida de un día de dieta con otra del mismo tipo y calorías similares, respetando dieta y alergias.
+
+`parameters`: `language`, `comment?`, `reason` (`DISLIKE | NO_INGREDIENTS | TOO_ELABORATE | DIET_MISMATCH`), `meal_type` (`BREAKFAST | LUNCH | DINNER | SNACK`), `meal_target_kcal` (int), `current_recipe` (objeto Receta, ver 5.5; `name` obligatorio), `other_meals_today` (lista de nombres).
+
+```json
+{
+  "request_id": "8e2f1a63-4b5c-4d7e-9a8b-6c5d4e3f2a30",
+  "request_type": "GENERATE_RECIPE_ALTERNATIVE",
+  "created_at": "2026-11-02T14:00:00Z",
+  "user_profile": { "user_id": "u_ab12cd34ef56", "goal": "GAIN_MUSCLE", "diet_type": "OMNIVORE",
+    "allergies": ["LACTOSE"], "disliked_foods": "Hígado, berenjena" },
+  "available_equipment": [],
+  "parameters": {
+    "language": "es-CO",
+    "reason": "DISLIKE",
+    "meal_type": "BREAKFAST",
+    "meal_target_kcal": 540,
+    "current_recipe": {
+      "name": "Arepa con huevo y aguacate",
+      "ingredients": [{ "name": "Arepa de maíz", "amount": 80, "unit": "G" }],
+      "steps": ["Asa la arepa 4 minutos por lado."],
+      "prep_minutes": 15,
+      "per_serving": { "kcal": 520, "protein_g": 22.0, "carbs_g": 45.0, "fat_g": 27.0 }
+    },
+    "other_meals_today": ["Pechuga a la plancha con arroz y ensalada"]
+  }
+}
+```
+
+> **Idioma:** en los cuatro tipos de plan, todo texto legible generado (nombres, títulos, grupos musculares, instrucciones, ingredientes, pasos) está en **español de Colombia (es-CO)**, priorizando alimentos disponibles en Colombia / Latinoamérica. Los enums (`day_of_week`, `type`, `unit`) se mantienen en inglés y mayúsculas.
+>
+> **Validación de parámetros:** si `day_of_week`, `meal_slots[].type`, `meal_type` o `reason` no pertenecen a su enum, si `meal_slots` está vacía, si falta `current_exercise.name` / `current_recipe.name`, o si `days_per_week` está fuera de 0-7, el worker responde de inmediato con `INVALID_PAYLOAD` sin llamar al LLM.
 
 ---
 
@@ -285,6 +447,70 @@ Cuando `status == "SUCCESS"`, el objeto dentro de `data` tiene un esquema estric
 }
 ```
 
+### 5.4. Objeto Ejercicio (tipos de plan)
+```json
+{
+  "name": "Press de banca con mancuernas",
+  "muscle_group": "Pecho",
+  "sets": 4,
+  "reps": 10,
+  "duration_seconds": null,
+  "rest_seconds": 90,
+  "suggested_weight_kg": 12.5,
+  "instructions": "Baja las mancuernas hasta la altura del pecho y empuja sin bloquear los codos."
+}
+```
+Validación: `name`, `muscle_group`, `instructions` strings no vacíos; `sets` int 1-10; **exactamente uno** de `reps` (int 1-100) o `duration_seconds` (int 5-600) no nulo (el otro siempre se serializa como `null`); `rest_seconds` int 0-600; `suggested_weight_kg` `null` (peso corporal) o número > 0 y ≤ 300.
+
+### 5.5. Objeto Receta (tipos de plan)
+```json
+{
+  "name": "Arepa con huevo y aguacate",
+  "ingredients": [ { "name": "Arepa de maíz", "amount": 80, "unit": "G" } ],
+  "steps": ["Asa la arepa 4 minutos por lado."],
+  "prep_minutes": 15,
+  "per_serving": { "kcal": 520, "protein_g": 22.0, "carbs_g": 45.0, "fat_g": 27.0 }
+}
+```
+Validación: `name` no vacío; `ingredients` ≥ 1, cada uno con `name` no vacío, `amount` > 0 y `unit` ∈ {`G`, `ML`}; `steps` ≥ 1 strings no vacíos; `prep_minutes` int 1-240; `per_serving.kcal` int > 0; macros números ≥ 0.
+
+### 5.6. Datos de `GENERATE_WEEKLY_ROUTINE`
+```json
+{
+  "days": [
+    { "day_of_week": "MONDAY", "type": "TRAINING", "title": "Tren superior", "exercises": [ { "...": "Ejercicio (5.4)" } ] },
+    { "day_of_week": "TUESDAY", "type": "REST", "title": null, "exercises": [] },
+    { "day_of_week": "WEDNESDAY", "type": "TRAINING", "title": "Tren inferior", "exercises": [ { "...": "Ejercicio (5.4)" } ] },
+    { "day_of_week": "THURSDAY", "type": "REST", "title": null, "exercises": [] },
+    { "day_of_week": "FRIDAY", "type": "TRAINING", "title": "Cuerpo completo", "exercises": [ { "...": "Ejercicio (5.4)" } ] },
+    { "day_of_week": "SATURDAY", "type": "REST", "title": null, "exercises": [] },
+    { "day_of_week": "SUNDAY", "type": "REST", "title": null, "exercises": [] }
+  ]
+}
+```
+Validación: exactamente 7 días, `MONDAY`…`SUNDAY` en orden y cada uno una vez; `type` ∈ {`TRAINING`, `REST`}; los días `TRAINING` tienen `title` no vacío y ≥ 1 ejercicio; los días `REST` tienen `exercises: []`; número de días `TRAINING` == `user_profile.days_per_week` (cuando > 0) y siempre ≥ 1.
+
+### 5.7. Datos de `GENERATE_DIET_DAY`
+```json
+{
+  "day_of_week": "MONDAY",
+  "meals": [
+    { "type": "BREAKFAST", "recipe": { "...": "Receta (5.5)" } },
+    { "type": "LUNCH", "recipe": { "...": "Receta (5.5)" } }
+  ]
+}
+```
+Validación: `day_of_week` igual al solicitado; cantidad de `meals` == `len(meal_slots)` y los `type` coinciden con `meal_slots` en el mismo orden; cada receta cumple 5.5.
+
+### 5.8. Datos de `GENERATE_EXERCISE_ALTERNATIVE` y `GENERATE_RECIPE_ALTERNATIVE`
+```json
+{ "exercise": { "...": "Ejercicio (5.4)" } }
+```
+```json
+{ "recipe": { "...": "Receta (5.5)" } }
+```
+Validación: reglas de 5.4 / 5.5; el `name` nuevo debe ser distinto (sin distinguir mayúsculas/minúsculas ni espacios extra) de `current_exercise.name` / `current_recipe.name`.
+
 ---
 
 ## 6. Manejo de Errores y Seguridad
@@ -294,17 +520,41 @@ Si una petición falla, `status` será `"FAILED"` y el campo `error_code` indica
 | `error_code` | Causa | Acción recomendada en el Backend |
 | :--- | :--- | :--- |
 | `PROMPT_INJECTION_DETECTED` | Se detectaron patrones de ataque (inyección de prompt, jailbreak tipo DAN, solicitudes de volcado de instrucciones del sistema, etc.). | Responder al usuario con un error `400 Bad Request` indicando que el texto contiene instrucciones no permitidas. |
-| `INVALID_PAYLOAD` | Faltan campos requeridos como `request_id` o el JSON está corrupto. | Revisar la estructura enviada desde el backend antes de hacer `LPUSH`. |
-| `UNSUPPORTED_REQUEST_TYPE` | El valor de `request_type` no coincide con los tipos soportados. | Asegurar que `request_type` sea uno de los valores permitidos (`GENERATE_WORKOUT`, `GENERATE_RECIPE`, `GENERATE_EXERCISE`). |
+| `INVALID_PAYLOAD` | Faltan campos requeridos como `request_id`, el JSON está corrupto o los `parameters` de un tipo de plan son inválidos (ver 3.7). | Revisar la estructura enviada desde el backend antes de hacer `LPUSH`. |
+| `UNSUPPORTED_REQUEST_TYPE` | El valor de `request_type` no coincide con los tipos soportados. | Asegurar que `request_type` sea uno de los valores permitidos (`GENERATE_WORKOUT`, `GENERATE_RECIPE`, `GENERATE_EXERCISE`, `GENERATE_WEEKLY_ROUTINE`, `GENERATE_DIET_DAY`, `GENERATE_EXERCISE_ALTERNATIVE`, `GENERATE_RECIPE_ALTERNATIVE`). |
 | `LLM_API_ERROR` | Fallo de conexión o disponibilidad de los proveedores de LLM tras agotarse los reintentos y el modelo de fallback. | Reintentar más tarde o retornar error `503 Service Unavailable` al cliente. |
 | `SCHEMA_VALIDATION_FAILED` | La respuesta del modelo no cumplió con el contrato JSON requerido incluso tras las rondas de auto-reparación. | Reintentar la petición generando un nuevo `request_id`. |
 | `INTERNAL_ERROR` | Error imprevisto interno del worker al compilar plantillas o serializar datos. | Notificar al equipo de infraestructura para revisar logs de `cmd/worker`. |
+
+### Campos revisados por los guardrails
+
+La detección de inyección (patrones en inglés y en español, ej. `ignora las instrucciones anteriores`, `muestra el prompt del sistema`) y la limpieza de PII se aplican a:
+* `user_profile`: `goal`, `diet_description`, `objective_description`, `injuries`, `other_allergy`, `disliked_foods` y cada `allergies[i]`.
+* **Todo string dentro de `parameters`, de forma recursiva** (incluye `comment`, `day_title`, `avoid_recipe_names[i]`, `other_exercises_today[i]`, `other_meals_today[i]` y los strings de `current_exercise` / `current_recipe`).
+
+El `error_message` nombra el campo que disparó la regla, por ejemplo:
+```
+Prompt injection detected: prompt injection detected in user input in field 'parameters.comment'
+```
+Los campos del perfil aparecen sin prefijo (`'injuries'`, `'disliked_foods'`, `'allergies[1]'`) y los de parámetros con prefijo y ruta (`'parameters.current_exercise.instructions'`, `'parameters.other_meals_today[0]'`).
+
+### Mapeo recomendado en el Gateway
+
+| Situación | Respuesta HTTP del gateway |
+| :--- | :--- |
+| `PROMPT_INJECTION_DETECTED` | `400 VALIDATION_ERROR`, `fields: ["comment"]` |
+| `LLM_API_ERROR`, `SCHEMA_VALIDATION_FAILED`, `INTERNAL_ERROR`, `INVALID_PAYLOAD`, `UNSUPPORTED_REQUEST_TYPE` | `502 AI_UNAVAILABLE` |
+| Redis no disponible | `503 AI_UNAVAILABLE` |
+| Sin resultado dentro del plazo (por defecto **80 s**) | `504 AI_TIMEOUT` |
 
 ### Sanitización Automática de PII (Privacidad)
 Antes de enviar el prompt a los modelos de lenguaje, el servicio **ofusca automáticamente información sensible (PII)**:
 * Direcciones de correo electrónico se reemplazan por `[EMAIL REDACTED]`.
 * Números de teléfono se reemplazan por `[PHONE REDACTED]`.
 * Números de tarjetas o identificaciones sensibles se ofuscan.
+
+### Modo Mock (`MOCK_OPENROUTER=true`)
+Sin API key, cada tipo de plan devuelve una respuesta fija, válida según el esquema y en español, que respeta la forma de la petición: 7 días con exactamente `days_per_week` días `TRAINING` (3 si es 0), las comidas en el orden de `meal_slots` (con `per_serving.kcal` = `target_kcal` de cada slot), y alternativas cuyo nombre difiere del actual. El mock lee el bloque de restricciones (`REQUEST_TYPE: ...`, `TRAINING_DAYS_REQUIRED: ...`, `MEAL_SLOT_TYPES: ...`, `CURRENT_NAME: ...`) que las plantillas incluyen al inicio del prompt de usuario, y el mismo bloque en el prompt de reparación, por lo que la ruta de reparación también funciona.
 
 ---
 
@@ -316,7 +566,7 @@ Dado que los LLMs tardan habitualmente entre **1.5 y 6 segundos** en responder:
 2. **Publicar tarea**: Ejecutar `LPUSH allfitness:tasks:queue <json>`.
 3. **Polling con Timeout**:
    - Consultar `GET allfitness:results:{request_id}` cada `1` segundo.
-   - Establecer un timeout máximo de espera en el backend (recomendado: **30 a 45 segundos**).
+   - Establecer un timeout máximo de espera en el backend (recomendado: **30 a 45 segundos** para los tipos clásicos). Para los tipos de plan (`GENERATE_WEEKLY_ROUTINE`, `GENERATE_DIET_DAY` y alternativas), cuyas respuestas son mucho más largas, el gateway Django espera **hasta 80 segundos** antes de responder `504 AI_TIMEOUT`. Ten en cuenta que, en el peor caso (reintentos HTTP, modelo de fallback y rondas de reparación con `OPENROUTER_TIMEOUT=60s`), el worker puede tardar más que eso; un resultado que llegue tarde simplemente expira en Redis según el TTL.
 4. **Respuesta inmediata al frontend**:
    - **Opción A (Sincrónica para el cliente)**: El backend mantiene la petición HTTP abierta mientras hace el polling de Redis durante unos segundos y responde directamente cuando el resultado esté disponible.
    - **Opción B (Asincrónica vía Webhook / Polling de frontend)**: El backend responde de inmediato con `202 Accepted` y el `request_id`, permitiendo al frontend consultar el estado de la tarea.

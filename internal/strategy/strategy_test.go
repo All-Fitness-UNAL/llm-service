@@ -114,4 +114,3 @@ func TestRecipeStrategy_ValidateAndParse(t *testing.T) {
 		t.Errorf("unexpected ingredients format: %s", recipeArr.Ingredients)
 	}
 }
-

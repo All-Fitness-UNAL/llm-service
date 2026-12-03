@@ -14,6 +14,11 @@ const (
 	RequestTypeWorkout  RequestType = "GENERATE_WORKOUT"
 	RequestTypeRecipe   RequestType = "GENERATE_RECIPE"
 	RequestTypeExercise RequestType = "GENERATE_EXERCISE"
+
+	RequestTypeWeeklyRoutine       RequestType = "GENERATE_WEEKLY_ROUTINE"
+	RequestTypeDietDay             RequestType = "GENERATE_DIET_DAY"
+	RequestTypeExerciseAlternative RequestType = "GENERATE_EXERCISE_ALTERNATIVE"
+	RequestTypeRecipeAlternative   RequestType = "GENERATE_RECIPE_ALTERNATIVE"
 )
 
 // Standard Error Codes
@@ -34,16 +39,27 @@ var (
 )
 
 // UserProfile captures user-specific fitness, biometric, and dietary attributes.
+// Fields after ObjectiveDescription are optional (zero values allowed) so older tasks still parse.
 type UserProfile struct {
 	UserID               string  `json:"user_id"`
 	Age                  int     `json:"age"`
-	Height               float64 `json:"height"`
-	Weight               float64 `json:"weight"`
+	Height               float64 `json:"height"` // in cm
+	Weight               float64 `json:"weight"` // in kg
 	ExperienceLevel      string  `json:"experience_level"`
 	Goal                 string  `json:"goal"`
-	TimeAvailability     int     `json:"time_availability"` // in minutes
+	TimeAvailability     int     `json:"time_availability"` // in minutes per session
 	DietDescription      string  `json:"diet_description"`
 	ObjectiveDescription string  `json:"objective_description"`
+
+	Sex           string   `json:"sex"`           // e.g. FEMALE | MALE
+	DaysPerWeek   int      `json:"days_per_week"` // training days per week (0 = unspecified)
+	Location      string   `json:"location"`      // e.g. GYM | HOME
+	Injuries      string   `json:"injuries"`      // free text
+	DietType      string   `json:"diet_type"`     // e.g. OMNIVORE | VEGETARIAN
+	Allergies     []string `json:"allergies"`     // e.g. LACTOSE, GLUTEN, OTHER
+	OtherAllergy  string   `json:"other_allergy"` // free text, used when allergies contains OTHER
+	DislikedFoods string   `json:"disliked_foods"`
+	MealsPerDay   int      `json:"meals_per_day"`
 }
 
 // TaskPayload represents the expected incoming JSON read from the Redis task queue.
@@ -94,8 +110,22 @@ func (t *TaskPayload) Validate() error {
 	switch t.RequestType {
 	case RequestTypeWorkout, RequestTypeRecipe, RequestTypeExercise:
 		// valid
+	case RequestTypeWeeklyRoutine, RequestTypeDietDay, RequestTypeExerciseAlternative, RequestTypeRecipeAlternative:
+		return t.validatePlanParameters()
 	default:
 		return fmt.Errorf("%w: %s", ErrUnsupportedRequestType, t.RequestType)
+	}
+	return nil
+}
+
+// DecodeParameters re-decodes the free-form Parameters map into a typed struct.
+func (t *TaskPayload) DecodeParameters(dst interface{}) error {
+	raw, err := json.Marshal(t.Parameters)
+	if err != nil {
+		return fmt.Errorf("failed to encode parameters: %w", err)
+	}
+	if err := json.Unmarshal(raw, dst); err != nil {
+		return fmt.Errorf("invalid parameters: %w", err)
 	}
 	return nil
 }
@@ -122,7 +152,7 @@ type WorkoutResponse struct {
 type RecipeResponse struct {
 	Title           string   `json:"title"`
 	Description     string   `json:"description"`
-	Ingredients     string   `json:"ingredients"` // Formatted string listing ingredients with quantities
+	Ingredients     string   `json:"ingredients"`      // Formatted string listing ingredients with quantities
 	PreparationTime int      `json:"preparation_time"` // minutes
 	Calories        int      `json:"calories"`
 	Protein         float64  `json:"protein"` // grams

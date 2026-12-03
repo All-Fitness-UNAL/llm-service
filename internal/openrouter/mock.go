@@ -7,7 +7,7 @@ import (
 
 // MockClient simulates OpenRouter responses for local development and testing.
 type MockClient struct {
-	ShouldFailPrimary  bool
+	ShouldFailPrimary   bool
 	SimulateInvalidJSON bool
 	InvalidJSONCount    int
 }
@@ -37,6 +37,12 @@ func (m *MockClient) GenerateWithFallback(ctx context.Context, messages []ChatMe
 		allContent.WriteString(" ")
 	}
 	contentStr := allContent.String()
+
+	// Plan request types carry a machine-readable constraints block; check it first because
+	// their prompts also mention words (recipe, ingredients) used by the legacy heuristics below.
+	if reply, ok := mockPlanReply(contentStr); ok {
+		return reply, modelUsed, nil
+	}
 
 	if strings.Contains(contentStr, "Nutritionist") || strings.Contains(contentStr, "recipe") || strings.Contains(contentStr, "ingredients") {
 		return `{
@@ -116,7 +122,12 @@ func (m *MockClient) GenerateWithFallback(ctx context.Context, messages []ChatMe
 
 // RepairJSON returns valid JSON for repaired items in mock mode.
 func (m *MockClient) RepairJSON(ctx context.Context, model string, rawOutput string, schemaError error, schemaInstructions string) (string, string, error) {
-	// Successfully repair
+	// Plan request types restate their constraints block in the repair schema.
+	if reply, ok := mockPlanReply(schemaInstructions); ok {
+		return reply, "mock/repair-model", nil
+	}
+
+	// Successfully repair (legacy request types)
 	return `{
   "name": "Repaired Upper Body Routine",
   "estimated_duration": 40,

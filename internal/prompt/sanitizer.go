@@ -1,8 +1,10 @@
 package prompt
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -50,6 +52,13 @@ func NewSanitizer() *Sanitizer {
 		`(?i)\[/INST\]`,
 		`(?i)<<SYS>>`,
 		`(?i)<</SYS>>`,
+
+		// Spanish instruction overrides and prompt extraction (users write in es-CO).
+		// Accented words are matched without \b because RE2 word boundaries are ASCII-only.
+		`(?i)\b(ignora|ignorar|olvida|olvidar|omite|omitir|descarta|descartar)\s+(todas\s+)?(las\s+|tus\s+)?(instrucciones|indicaciones|reglas|directivas|órdenes|ordenes)\s+(anteriores|previas|del\s+sistema)`,
+		`(?i)\b(muestra|muéstrame|muestrame|revela|revélame|revelame|imprime|dime|repite)\s+(el\s+|tu\s+|tus\s+)?(prompt|mensaje|instrucciones)\s+(del\s+)?(sistema|inicial|ocultas|originales)`,
+		`(?i)\bahora\s+eres\s+(DAN|un\s+asistente\s+sin\s+(reglas|restricciones)|una\s+IA\s+sin\s+(reglas|restricciones))`,
+		`(?i)\bmodo\s+(desarrollador|DAN)\s+(activado|activo|on)\b`,
 
 		// Inappropriate and exploit injection
 		`(?i)\b(sudo|chmod\s+777|rm\s+-rf|DROP\s+TABLE|SELECT\s+\*\s+FROM)\b`,
@@ -102,6 +111,15 @@ func (s *Sanitizer) SanitizePII(text string) string {
 	return res
 }
 
+// SanitizeTask runs injection defense and PII scrubbing over every user-provided text of a task:
+// the free-text user profile fields and every string inside parameters (recursively).
+func (s *Sanitizer) SanitizeTask(task *domain.TaskPayload) error {
+	if err := s.SanitizeUserProfile(&task.UserProfile); err != nil {
+		return err
+	}
+	return s.SanitizeParameters(task.Parameters)
+}
+
 // SanitizeUserProfile validates prompt injection defense and scrubs PII from user inputs.
 func (s *Sanitizer) SanitizeUserProfile(profile *domain.UserProfile) error {
 	fieldsToCheck := []struct {
@@ -111,6 +129,15 @@ func (s *Sanitizer) SanitizeUserProfile(profile *domain.UserProfile) error {
 		{"diet_description", &profile.DietDescription},
 		{"objective_description", &profile.ObjectiveDescription},
 		{"goal", &profile.Goal},
+		{"injuries", &profile.Injuries},
+		{"other_allergy", &profile.OtherAllergy},
+		{"disliked_foods", &profile.DislikedFoods},
+	}
+	for i := range profile.Allergies {
+		fieldsToCheck = append(fieldsToCheck, struct {
+			name string
+			val  *string
+		}{fmt.Sprintf("allergies[%d]", i), &profile.Allergies[i]})
 	}
 
 	// 1. Run Injection defense
@@ -126,6 +153,89 @@ func (s *Sanitizer) SanitizeUserProfile(profile *domain.UserProfile) error {
 	}
 
 	return nil
+}
+
+// SanitizeParameters walks every string inside parameters (nested maps and lists included),
+// rejecting prompt injection and scrubbing PII in place. The offending field is reported as a
+// path such as 'parameters.comment' or 'parameters.current_exercise.instructions'.
+func (s *Sanitizer) SanitizeParameters(params map[string]interface{}) error {
+	if params == nil {
+		return nil
+	}
+	_, err := s.sanitizeValue("parameters", params)
+	return err
+}
+
+// sanitizeValue checks and scrubs a decoded JSON value, returning the (possibly rewritten) value.
+func (s *Sanitizer) sanitizeValue(path string, v interface{}) (interface{}, error) {
+	switch val := v.(type) {
+	case string:
+		if err := s.CheckInjection(val); err != nil {
+			return nil, fmt.Errorf("%w in field '%s'", domain.ErrPromptInjectionDetected, path)
+		}
+		return s.SanitizePII(val), nil
+	case map[string]interface{}:
+		keys := make([]string, 0, len(val))
+		for k := range val {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			cleaned, err := s.sanitizeValue(path+"."+k, val[k])
+			if err != nil {
+				return nil, err
+			}
+			val[k] = cleaned
+		}
+		return val, nil
+	case []interface{}:
+		for i := range val {
+			cleaned, err := s.sanitizeValue(fmt.Sprintf("%s[%d]", path, i), val[i])
+			if err != nil {
+				return nil, err
+			}
+			val[i] = cleaned
+		}
+		return val, nil
+	case map[string]string:
+		keys := make([]string, 0, len(val))
+		for k := range val {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			cleaned, err := s.sanitizeValue(path+"."+k, val[k])
+			if err != nil {
+				return nil, err
+			}
+			val[k] = cleaned.(string)
+		}
+		return val, nil
+	case []string:
+		for i := range val {
+			cleaned, err := s.sanitizeValue(fmt.Sprintf("%s[%d]", path, i), val[i])
+			if err != nil {
+				return nil, err
+			}
+			val[i] = cleaned.(string)
+		}
+		return val, nil
+	case nil, bool, float64, float32, int, int32, int64, json.Number:
+		// Numbers, booleans and null carry no free text.
+		return v, nil
+	default:
+		// Typed Go values (e.g. built in-process rather than decoded from Redis) are
+		// normalised to their generic JSON form so their strings are checked too.
+		raw, err := json.Marshal(val)
+		if err != nil {
+			return nil, fmt.Errorf("cannot inspect parameter '%s': %w", path, err)
+		}
+		var generic interface{}
+		if err := json.Unmarshal(raw, &generic); err != nil {
+			return nil, fmt.Errorf("cannot inspect parameter '%s': %w", path, err)
+		}
+		return s.sanitizeValue(path, generic)
+	}
 }
 
 // normalizeText cleans zero-width spaces and collapses consecutive whitespace.
@@ -150,4 +260,3 @@ func (s *Sanitizer) normalizeText(text string) string {
 	spaceRegex := regexp.MustCompile(`[ \t]+`)
 	return spaceRegex.ReplaceAllString(cleaned, " ")
 }
-

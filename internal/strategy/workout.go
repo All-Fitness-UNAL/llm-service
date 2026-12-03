@@ -85,4 +85,3 @@ func (s *WorkoutStrategy) SchemaDefinition() string {
   ]
 }`
 }
-

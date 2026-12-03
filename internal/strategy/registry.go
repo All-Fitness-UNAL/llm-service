@@ -23,6 +23,10 @@ func NewRegistry(tm *prompt.TemplateManager) *Registry {
 	r.Register(NewWorkoutStrategy(tm))
 	r.Register(NewRecipeStrategy(tm))
 	r.Register(NewExerciseStrategy(tm))
+	r.Register(NewWeeklyRoutineStrategy(tm))
+	r.Register(NewDietDayStrategy(tm))
+	r.Register(NewExerciseAlternativeStrategy(tm))
+	r.Register(NewRecipeAlternativeStrategy(tm))
 
 	return r
 }
@@ -45,4 +49,3 @@ func (r *Registry) Get(rt domain.RequestType) (Strategy, error) {
 	}
 	return s, nil
 }
-

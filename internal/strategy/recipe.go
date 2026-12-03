@@ -124,4 +124,3 @@ func (s *RecipeStrategy) SchemaDefinition() string {
   ]
 }`
 }
-
