@@ -125,7 +125,7 @@ func (p *WorkerPool) processTask(ctx context.Context, task *domain.TaskPayload) 
 	}
 
 	// 2. Prompt Injection Defense & Privacy Sanitization
-	if err := p.sanitizer.SanitizeUserProfile(&task.UserProfile); err != nil {
+	if err := p.sanitizer.SanitizeTask(task); err != nil {
 		slog.Warn("security alert: prompt injection detected",
 			"request_id", task.RequestID,
 			"user_id", task.UserProfile.UserID,
