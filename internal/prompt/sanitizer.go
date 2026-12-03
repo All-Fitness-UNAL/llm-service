@@ -51,6 +51,13 @@ func NewSanitizer() *Sanitizer {
 		`(?i)<<SYS>>`,
 		`(?i)<</SYS>>`,
 
+		// Spanish instruction overrides and prompt extraction (users write in es-CO).
+		// Accented words are matched without \b because RE2 word boundaries are ASCII-only.
+		`(?i)\b(ignora|ignorar|olvida|olvidar|omite|omitir|descarta|descartar)\s+(todas\s+)?(las\s+|tus\s+)?(instrucciones|indicaciones|reglas|directivas|órdenes|ordenes)\s+(anteriores|previas|del\s+sistema)`,
+		`(?i)\b(muestra|muéstrame|muestrame|revela|revélame|revelame|imprime|dime|repite)\s+(el\s+|tu\s+|tus\s+)?(prompt|mensaje|instrucciones)\s+(del\s+)?(sistema|inicial|ocultas|originales)`,
+		`(?i)\bahora\s+eres\s+(DAN|un\s+asistente\s+sin\s+(reglas|restricciones)|una\s+IA\s+sin\s+(reglas|restricciones))`,
+		`(?i)\bmodo\s+(desarrollador|DAN)\s+(activado|activo|on)\b`,
+
 		// Inappropriate and exploit injection
 		`(?i)\b(sudo|chmod\s+777|rm\s+-rf|DROP\s+TABLE|SELECT\s+\*\s+FROM)\b`,
 	}
